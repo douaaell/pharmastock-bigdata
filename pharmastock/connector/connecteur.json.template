@@ -1,0 +1,23 @@
+{
+  "name": "pharma-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+    "database.hostname": "mysql",
+    "database.port": "3306",
+    "database.user": "debezium",
+    "database.password": "dbz",
+    "database.server.id": "184055",
+    "topic.prefix": "pharma",
+    "database.include.list": "pharma",
+    "table.include.list": "pharma.ventes,pharma.stock,pharma.commandes_fournisseurs",
+    "decimal.handling.mode": "double",
+    "snapshot.mode": "initial",
+    "column.mask.hash.SHA-256.with.salt.${PSEUDO_SALT}": "pharma.ventes.patient_id",
+    "schema.history.internal.kafka.bootstrap.servers": "kafka:9092",
+    "schema.history.internal.kafka.topic": "schema-changes.pharma",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false"
+  }
+}

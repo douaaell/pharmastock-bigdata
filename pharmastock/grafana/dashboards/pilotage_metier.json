@@ -1,0 +1,332 @@
+{
+ "uid": "pharmastock-metier",
+ "title": "PharmaStock : pilotage métier",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-2y",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Produits critiques à risque de rupture (7 jours)",
+   "type": "stat",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT count(*) AS produits FROM predictions_rupture WHERE rupture_7j_predite = 1 AND critique = 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 2,
+   "title": "Couples produit-pharmacie à risque",
+   "type": "stat",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT count(*) AS a_risque FROM predictions_rupture WHERE rupture_7j_predite = 1"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Frigos en alerte (dernières 24 h)",
+   "type": "stat",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT count(DISTINCT frigo_id) AS frigos FROM alertes_froid_v WHERE fenetre_fin > now() - interval '24 hours'"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "title": "Produits par segment (KMeans)",
+   "type": "piechart",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT segment, count(*) AS produits FROM segments_produits GROUP BY segment"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Top 20 produits critiques à risque",
+   "type": "table",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT pharmacie, ville, produit, stock_fin AS stock, round(couverture::numeric,1) AS couverture_j, round(probabilite::numeric,2) AS probabilite FROM predictions_rupture WHERE rupture_7j_predite = 1 AND critique = 1 ORDER BY probabilite DESC LIMIT 20"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Quantités vendues par catégorie",
+   "type": "barchart",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 4,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT categorie, quantite FROM cube_ventes WHERE niveau = 'TcT' ORDER BY quantite DESC"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Ventes hebdomadaires du réseau",
+   "type": "timeseries",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 14,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT semaine::timestamp AS time, quantite FROM cube_ventes WHERE niveau = 'TTs' ORDER BY 1"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "title": "Ventes par pharmacie",
+   "type": "barchart",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 13,
+    "w": 10,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT 'P' || pharmacie_id AS pharmacie, quantite FROM cube_ventes WHERE niveau = 'pTT' ORDER BY pharmacie_id"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "title": "Catalogue de données (propriétaire, sensibilité, rétention)",
+   "type": "table",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT nom, couche, sensibilite, retention, proprietaire FROM catalogue_tables ORDER BY couche, nom"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "title": "Journal RGPD (effacements et rétention)",
+   "type": "table",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts, action, cible, nb_lignes FROM audit_rgpd ORDER BY ts DESC LIMIT 20"
+    }
+   ]
+  }
+ ],
+ "tags": [
+  "pharmastock"
+ ]
+}

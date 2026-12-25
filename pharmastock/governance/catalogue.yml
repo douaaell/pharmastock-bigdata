@@ -1,0 +1,94 @@
+# Catalogue de métadonnées "as code" : propriétaire, sensibilité, rétention, lignage de chaque table.
+# generate_catalogue.py en tire docs/catalogue.md ; ce même fichier peut être importé dans OpenMetadata.
+tables:
+  - nom: bronze.ventes_cdc
+    couche: bronze
+    description: événements Debezium bruts de la table ventes (JSON)
+    proprietaire: Membre 1
+    sensibilite: donnee_sante_pseudonymisee
+    retention: 24 mois
+    sources: [mysql.pharma.ventes]
+  - nom: bronze.ventes_historique
+    couche: bronze
+    description: historique des ventes chargé par fichier (batch)
+    proprietaire: Membre 1
+    sensibilite: donnee_sante_pseudonymisee
+    retention: 24 mois
+    sources: [data/out/ventes_historique.csv]
+  - nom: bronze.temperatures
+    couche: bronze
+    description: mesures brutes des capteurs des frigos
+    proprietaire: Membre 1
+    sensibilite: non_personnelle
+    retention: 90 jours
+    sources: [kafka.temperatures]
+  - nom: silver.ventes_hist
+    couche: silver
+    description: ventes historiques typées et validées (Great Expectations)
+    proprietaire: Membre 1
+    sensibilite: donnee_sante_pseudonymisee
+    retention: 24 mois
+    sources: [bronze.ventes_historique]
+  - nom: silver.ventes_live
+    couche: silver
+    description: état à jour des ventes issues du CDC
+    proprietaire: Membre 1
+    sensibilite: donnee_sante_pseudonymisee
+    retention: 24 mois
+    sources: [bronze.ventes_cdc]
+  - nom: silver.stock_live
+    couche: silver
+    description: stock courant par pharmacie et produit (CDC)
+    proprietaire: Membre 1
+    sensibilite: non_personnelle
+    retention: etat courant
+    sources: [mysql.pharma.stock]
+  - nom: silver.temperatures
+    couche: silver
+    description: mesures de température valides
+    proprietaire: Membre 1
+    sensibilite: non_personnelle
+    retention: 90 jours
+    sources: [bronze.temperatures]
+  - nom: gold.stock_features
+    couche: gold
+    description: features ML et étiquette rupture_7j par pharmacie, produit et jour
+    proprietaire: Membre 2
+    sensibilite: non_personnelle
+    retention: 24 mois
+    sources: [silver.ventes_hist, silver.ventes_live, silver.stock_hist, silver.calendrier, silver.fournisseurs]
+  - nom: gold.cube_ventes
+    couche: gold
+    description: cube pharmacie x catégorie x semaine
+    proprietaire: Membre 2
+    sensibilite: non_personnelle
+    retention: 24 mois
+    sources: [silver.ventes_hist, silver.ventes_live, silver.produits]
+  - nom: gold.predictions_rupture
+    couche: gold
+    description: probabilité de rupture à 7 jours par produit et pharmacie
+    proprietaire: Membre 2
+    sensibilite: non_personnelle
+    retention: 12 mois
+    sources: [gold.stock_features, silver.stock_live, silver.commandes_live]
+  - nom: gold.incidents_froid
+    couche: gold
+    description: fenêtres où un frigo est resté hors de 2 à 8 °C
+    proprietaire: Membre 3
+    sensibilite: non_personnelle
+    retention: 24 mois
+    sources: [silver.temperatures]
+  - nom: gold.stock_features_courant
+    couche: gold
+    description: dernier jour de features, stock et commandes remplacés par ceux du chemin speed (réconciliation Lambda)
+    proprietaire: Membre 2
+    sensibilite: non_personnelle
+    retention: etat courant
+    sources: [gold.stock_features, silver.stock_live, silver.commandes_live]
+  - nom: gold.segments_produits
+    couche: gold
+    description: segmentation KMeans des produits (critique, rotation rapide, rotation lente)
+    proprietaire: Membre 2
+    sensibilite: non_personnelle
+    retention: 12 mois
+    sources: [gold.stock_features, silver.produits]

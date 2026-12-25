@@ -1,0 +1,5 @@
+apiVersion: 1
+providers:
+  - name: pharmastock
+    type: file
+    options: {path: /var/lib/grafana/dashboards}

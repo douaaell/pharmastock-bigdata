@@ -1,0 +1,9 @@
+apiVersion: 1
+datasources:
+  - name: serving
+    uid: serving-pg
+    type: postgres
+    url: postgres:5432
+    user: pharma
+    secureJsonData: {password: pharma}
+    jsonData: {database: serving, sslmode: disable, postgresVersion: 1600}

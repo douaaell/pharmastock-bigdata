@@ -1,0 +1,8 @@
+# Lancement local (Python 3.10 à 3.13, Java 17 ou 21). Les images Docker ont leurs propres versions.
+pyspark==4.0.1
+great_expectations
+pandas
+numpy
+matplotlib
+pytest
+pyyaml

@@ -1,0 +1,140 @@
+# PharmaStock : tout tourne en local. Prévoir 12 à 16 Go de RAM.
+# Démarrage minimal : docker compose up -d zookeeper kafka mysql connect postgres mlflow
+x-env: &env
+  KAFKA_BOOTSTRAP: kafka:9092
+  LAKE_PATH: /lake
+  LAKE_FORMAT: delta
+  PSEUDO_SALT: ${PSEUDO_SALT}
+  PG_HOST: postgres
+  PG_DB: serving
+  PG_USER: ${PG_USER:-pharma}
+  PG_PASSWORD: ${PG_PASSWORD:-pharma}
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  ALERT_WINDOW: ${ALERT_WINDOW:-2 minutes}
+  AUC_MIN: ${AUC_MIN:-0.75}
+  DATA_DIR: /data/out
+  DEPOT_DIR: /lake/depot
+
+services:
+  zookeeper:
+    image: quay.io/debezium/zookeeper:2.7
+  kafka:
+    image: quay.io/debezium/kafka:2.7
+    depends_on: [zookeeper]
+    environment: [ZOOKEEPER_CONNECT=zookeeper:2181]
+  mysql:
+    image: quay.io/debezium/example-mysql:2.7
+    ports: ["3306:3306"]
+    environment: [MYSQL_ROOT_PASSWORD=debezium, MYSQL_USER=mysqluser, MYSQL_PASSWORD=mysqlpw]
+    volumes: ["./sql/mysql_init.sql:/docker-entrypoint-initdb.d/zz_pharma.sql:ro"]
+  connect:
+    image: quay.io/debezium/connect:2.7
+    ports: ["8083:8083"]
+    depends_on: [kafka, mysql]
+    environment: [BOOTSTRAP_SERVERS=kafka:9092, GROUP_ID=1, CONFIG_STORAGE_TOPIC=pharma_connect_configs,
+                  OFFSET_STORAGE_TOPIC=pharma_connect_offsets, STATUS_STORAGE_TOPIC=pharma_connect_statuses]
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    ports: ["8090:8080"]
+    depends_on: [kafka, connect]
+    environment: [KAFKA_CLUSTERS_0_NAME=pharma, KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092,
+                  KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME=connect, KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS=http://connect:8083]
+
+  postgres:                       # couche de service + métadonnées Airflow et Superset
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${PG_USER:-pharma}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-pharma}
+      POSTGRES_DB: serving
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/create_dbs.sh:/docker-entrypoint-initdb.d/01_create_dbs.sh:ro
+      - ./sql/serving_init.sql:/docker-entrypoint-initdb.d/02_serving_init.sql:ro
+    ports: ["5433:5432"]   # 5433 côté PC : 5432 est souvent déjà pris par un PostgreSQL local
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.14.1
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db
+             --artifacts-destination /mlflow/artifacts --serve-artifacts
+    volumes: ["mlflowdata:/mlflow"]
+    ports: ["5001:5000"]   # 5001 côté PC : 5000 est souvent déjà pris
+
+  # ---- chemin speed : jobs Spark Structured Streaming (redémarrent seuls jusqu'à ce que les topics existent)
+  stream-cdc:
+    build: {context: ., dockerfile: docker/Dockerfile.spark}
+    command: python jobs/02_stream_cdc.py
+    environment: *env
+    volumes: [".:/opt/pharmastock", "./lake:/lake", "./data/out:/data/out:ro", "ivy:/root/.ivy2"]
+    depends_on: [kafka, postgres]
+    restart: unless-stopped
+  stream-temp:
+    build: {context: ., dockerfile: docker/Dockerfile.spark}
+    command: python jobs/03_stream_temperatures.py
+    environment: *env
+    volumes: [".:/opt/pharmastock", "./lake:/lake", "ivy:/root/.ivy2"]
+    depends_on: [kafka, postgres]
+    restart: unless-stopped
+
+  # ---- orchestration, restitution
+  airflow:
+    build: {context: ., dockerfile: docker/Dockerfile.airflow}
+    environment:
+      <<: *env
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${PG_USER:-pharma}:${PG_PASSWORD:-pharma}@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__WEBSERVER__WORKERS: "2"
+      AIRFLOW__WEBSERVER__WEB_SERVER_MASTER_TIMEOUT: "300"
+    command: >
+      bash -c "rm -f /opt/airflow/airflow-webserver.pid &&
+      airflow db migrate &&
+      airflow users create --username admin --password admin --firstname Admin --lastname Admin --role Admin --email admin@example.com;
+      airflow scheduler & exec airflow webserver"
+    volumes: ["./airflow/dags:/opt/airflow/dags", ".:/opt/pharmastock", "./lake:/lake", "./data/out:/data/out:ro"]
+    ports: ["8081:8080"]
+    depends_on: [postgres, mlflow]
+  superset:
+    image: apache/superset:3.1.0
+    environment: ["SUPERSET_SECRET_KEY=${PSEUDO_SALT}"]
+    volumes: ["./superset/superset_config.py:/app/pythonpath/superset_config.py:ro"]
+    command: >
+      bash -c "superset db upgrade &&
+      superset fab create-admin --username admin --firstname Admin --lastname Admin --email admin@example.com --password admin;
+      superset init && /usr/bin/run-server.sh"
+    ports: ["8088:8088"]
+    depends_on: [postgres]
+  grafana:
+    image: grafana/grafana:10.4.2
+    environment: [GF_SECURITY_ADMIN_PASSWORD=admin]
+    volumes: ["./grafana/provisioning:/etc/grafana/provisioning:ro", "./grafana/dashboards:/var/lib/grafana/dashboards:ro"]
+    ports: ["3001:3000"]   # 3001 côté PC : 3000 est souvent déjà pris
+    depends_on: [postgres]
+
+  # ---- jobs ponctuels et simulateurs (profils : docker compose --profile simulation up -d)
+  init-mysql:
+    build: {context: ., dockerfile: docker/Dockerfile.sim}
+    command: python simulator/load_mysql.py --dir /data/out
+    volumes: ["./data/out:/data/out:ro"]
+    depends_on: [mysql]
+    profiles: ["init"]
+  register-connector:
+    build: {context: ., dockerfile: docker/Dockerfile.sim}
+    command: sh /connector/register.sh
+    environment: ["PSEUDO_SALT=${PSEUDO_SALT}"]
+    volumes: ["./connector:/connector:ro"]
+    depends_on: [connect]
+    profiles: ["init"]
+  caisse:
+    build: {context: ., dockerfile: docker/Dockerfile.sim}
+    command: python simulator/caisse.py
+    environment: ["CAISSE_RYTHME=${CAISSE_RYTHME:-2}"]
+    depends_on: [mysql]
+    profiles: ["simulation"]
+  capteurs:
+    build: {context: ., dockerfile: docker/Dockerfile.sim}
+    command: python simulator/capteurs.py --panne 3 --panne-apres 180
+    environment: ["KAFKA_BOOTSTRAP=kafka:9092", "CAPTEUR_INTERVALLE=${CAPTEUR_INTERVALLE:-5}"]
+    depends_on: [kafka]
+    profiles: ["simulation"]
+
+volumes: {pgdata: {}, mlflowdata: {}, ivy: {}}

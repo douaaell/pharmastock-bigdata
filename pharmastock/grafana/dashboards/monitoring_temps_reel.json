@@ -1,0 +1,200 @@
+{
+ "uid": "pharmastock-rt",
+ "title": "PharmaStock : monitoring temps réel",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "10s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Température des frigos 1 à 4 (°C)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, 'frigo ' || frigo_id AS metric, temperature FROM mesures_recentes WHERE $__timeFilter(ts) AND frigo_id <= 4 ORDER BY ts"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "lineWidth": 1
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 2
+       },
+       {
+        "color": "red",
+        "value": 8
+       }
+      ]
+     },
+     "custom2": {}
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 2,
+   "title": "Frigos en alerte (dernière heure)",
+   "type": "stat",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 8,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT count(DISTINCT frigo_id) AS frigos_en_alerte FROM alertes_froid_v WHERE fenetre_fin > now() - interval '1 hour'"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 3,
+   "title": "Retard de lecture Kafka (messages)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 4,
+    "w": 8,
+    "h": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, requete AS metric, lag FROM stream_metrics WHERE $__timeFilter(ts) AND lag IS NOT NULL ORDER BY ts"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Alertes froid",
+   "type": "table",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 16,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT frigo_id, fenetre_debut, round(tmin::numeric,1) AS t_min, round(tmax::numeric,1) AS t_max, nb AS mesures, gravite FROM alertes_froid_v ORDER BY fenetre_debut DESC LIMIT 50"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Débit des requêtes streaming (lignes/s)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "postgres",
+    "uid": "serving-pg"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 9,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "postgres",
+      "uid": "serving-pg"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, requete AS metric, lignes_par_s FROM stream_metrics WHERE $__timeFilter(ts) ORDER BY ts"
+    }
+   ]
+  }
+ ],
+ "tags": [
+  "pharmastock"
+ ]
+}
